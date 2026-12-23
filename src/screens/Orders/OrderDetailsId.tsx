@@ -12,6 +12,7 @@ import {RouteProp} from "@react-navigation/native";
 import {Ionicons} from "@expo/vector-icons";
 import {AppNavigationProp} from "../../navigation/types/types";
 
+
 interface IOrderDetailsIdProps {
     route: RouteProp<RootStackParamList, "OrderDetailsId">;
     navigation: AppNavigationProp;
@@ -41,15 +42,23 @@ const OrderDetailsId = ({ route,navigation }: IOrderDetailsIdProps) => {
         );
     }
 
+    const photos = order.photo_urls?.length
+        ? order.photo_urls
+        : order.url_photo ? [order.url_photo] : [];
+
+
+
     return (
         <ScrollView style={styles.container}>
             {/* Back button */}
+
             <Pressable
                 style={styles.backButton}
                 onPress={() => navigation.goBack()}
             >
                 <Text style={styles.backButtonText}>‹ Back</Text>
             </Pressable>
+
 
             <Text style={styles.screenTitle}>Order Details</Text>
 
@@ -89,17 +98,22 @@ const OrderDetailsId = ({ route,navigation }: IOrderDetailsIdProps) => {
                 </View>
             </View>
 
-            {order.url_photo ? (
+            {photos.length > 0 && (
                 <View style={styles.card}>
-                    <Text style={styles.sectionTitle}>Vehicle Photo</Text>
-
-                    <Image
-                        source={{ uri: order.url_photo }}
-                        style={styles.photo}
-                        resizeMode="cover"
-                    />
+                    <Text style={styles.sectionTitle}>Vehicle photos ({photos.length})</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={photos.length > 1}>
+                        {photos.map((uri, index) => (
+                            <Image
+                                key={index}
+                                source={{uri}}
+                                accessibilityLabel={`Vehicle photo ${index + 1}`}
+                                style={styles.photo}
+                                resizeMode="contain"
+                            />
+                        ))}
+                    </ScrollView>
                 </View>
-            ) : null}
+            )}
 
             <Pressable
                 style={styles.deleteButton}
@@ -231,7 +245,8 @@ const styles = StyleSheet.create({
         backgroundColor: "#E5E5EA",
     },
     photo: {
-        width: "100%",
+        width: 270,
+        marginRight: 8,
         height: 220,
         borderRadius: 12,
         backgroundColor: "#E5E5EA",

@@ -1,46 +1,59 @@
 import {
-    Alert, Button, KeyboardAvoidingView,
+    Alert, Image, KeyboardAvoidingView,
     Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View
 } from "react-native";
 import {AppNavigationProp} from "../../navigation/types/types";
 import {useCreateOrderMutation} from "../../store/endpoints/orderApi";
-import {useEffect, useState} from "react";
+import {useRef, useState} from "react";
 import {uploadImageToCloudinary} from "../../services/cloudinary";
 import {takePhoto} from "../../utils/takePhoto";
 import {Dropdown} from 'react-native-element-dropdown';
 import {useAppSelector} from "../../store/storeHooks";
 
 
+import {orderErrorMessage} from "../../utils/orderError";
+import {pickImages} from "../../utils/pickImages";
+
+const MAX_PHOTOS = 3;
+
 interface ICreateOrderScreenProps {
     navigation: AppNavigationProp;
 }
 
 const CreateOrderScreen = ({navigation}: ICreateOrderScreenProps) => {
-    const [createOrder, {isLoading: isCreating}] = useCreateOrderMutation();
-    const [photoUri, setPhotoUri] = useState<string | null>(null);
+    const [createOrder] = useCreateOrderMutation();
+    const [photoUris, setPhotoUris] = useState<string[]>([]);
+    const [isCreating, setIsCreating] = useState(false);
+    const [isPicking, setIsPicking] = useState(false);
+    const uploaded = useRef(new Map<string, string>());
+    const busy = isCreating || isPicking;
+    const canAdd = !busy && photoUris.length < MAX_PHOTOS;
     const [message, setMessage] = useState<string>('');
 
     const mode = useAppSelector(
         state => state.theme.mode
     );
 
-    const handleTakePhoto = async () => {
+    const addPhotos = async (source: 'camera' | 'gallery') => {
+        if (!canAdd) return;
+        setIsPicking(true);
         try {
-
-            const uri = await takePhoto();
-            if (uri) {
-                setPhotoUri(uri);
-            }
-
-        } catch (error) {
-            console.error('Camera error:', error);
+            const uris = source === 'camera'
+                ? [await takePhoto()].filter((uri): uri is string => !!uri)
+                : await pickImages(MAX_PHOTOS - photoUris.length);
+            setPhotoUris(current => [...current, ...uris].slice(0, MAX_PHOTOS));
+        } catch {
+            Alert.alert('Photos unavailable', 'Check photo permissions and try again.');
+        } finally {
+            setIsPicking(false);
         }
     };
 
     const handleCreateOrder = async () => {
         const finalMessage = message.trim();
 
-        if (!photoUri) {
+        if (busy) return;
+        if (!photoUris.length) {
             Alert.alert('Error', 'Please add a photo first');
             return;
         }
@@ -49,17 +62,30 @@ const CreateOrderScreen = ({navigation}: ICreateOrderScreenProps) => {
             Alert.alert('Error', 'Select a service or enter a description');
             return;
         }
+        let stage: 'Cloudinary' | 'Order API' = 'Cloudinary';
+        setIsCreating(true);
         try {
-            const photoUrl = await uploadImageToCloudinary(photoUri);
-            const response = await createOrder({message: message.trim(), url_photo: photoUrl,}).unwrap();
-            navigation.goBack();
-            console.log('Order created successfully');
-            console.log('response', response);
+            const uploads = await Promise.allSettled(photoUris.map(async uri => {
+                const cached = uploaded.current.get(uri);
+                if (cached) return cached;
+                const url = await uploadImageToCloudinary(uri);
+                uploaded.current.set(uri, url);
+                return url;
+            }));
+            const urls = uploads.map(result => {
+                if (result.status === 'rejected') throw result.reason;
+                return result.value;
+            });
+            stage = 'Order API';
+            await createOrder({message: finalMessage, photo_urls: urls}).unwrap();
         } catch (error) {
-            console.error('Create order error:', error);
+            Alert.alert('Could not create order', orderErrorMessage(stage, error));
+            return;
+        } finally {
+            setIsCreating(false);
         }
+        navigation.goBack();
     };
-
 
     const data = [
         {label: 'Paint protection film application', value: 'ppf'},
@@ -69,11 +95,6 @@ const CreateOrderScreen = ({navigation}: ICreateOrderScreenProps) => {
         {label: 'Interior detailing', value: 'interior_detailing'},
         {label: 'Polishing', value: 'polishing'},
     ];
-
-    useEffect(() => {
-        console.log('message', message)
-        console.log('photoUri', photoUri)
-    }, [message, photoUri])
 
     return (
         <SafeAreaView style={mode ? styles.safeArea : styles.safeAreaBlack}>
@@ -98,18 +119,38 @@ const CreateOrderScreen = ({navigation}: ICreateOrderScreenProps) => {
                         </Text>
                     </View>
 
-                    <Pressable
-                        style={styles.photoCard}
-                        onPress={handleTakePhoto}
-                    >
-                        <Text style={styles.cameraIcon}>📷</Text>
-                        <Text style={styles.photoTitle}>
-                            Take a photo
-                        </Text>
+                    <View style={styles.photoCard}>
                         <Text style={styles.photoSubtitle}>
-                            Add a photo of your vehicle
+                            Vehicle photos ({photoUris.length}/{MAX_PHOTOS}) · At least 1 required
                         </Text>
-                    </Pressable>
+                        <View style={styles.photoRow}>
+                            {photoUris.map((uri, index) => (
+                                <View key={index} style={styles.thumbnail}>
+                                    <Image source={{uri}} style={styles.preview} />
+                                    <Pressable
+                                        accessibilityRole="button"
+                                        accessibilityLabel={`Remove photo ${index + 1}`}
+                                        disabled={busy}
+                                        hitSlop={6}
+                                        style={styles.remove}
+                                        onPress={() => setPhotoUris(current => current.filter((_, i) => i !== index))}
+                                    >
+                                        <Text style={styles.removeText}>×</Text>
+                                    </Pressable>
+                                </View>
+                            ))}
+                        </View>
+                        {photoUris.length < MAX_PHOTOS && (
+                            <View style={styles.photoRow}>
+                                <Pressable disabled={!canAdd} onPress={() => addPhotos('camera')}>
+                                    <Text style={styles.photoTitle}>Camera</Text>
+                                </Pressable>
+                                <Pressable disabled={!canAdd} onPress={() => addPhotos('gallery')}>
+                                    <Text style={styles.photoTitle}>Gallery</Text>
+                                </Pressable>
+                            </View>
+                        )}
+                    </View>
 
                     <View style={styles.section}>
                         <Text style={mode ? styles.sectionTitle : styles.sectionTitleBlack}>
@@ -118,6 +159,7 @@ const CreateOrderScreen = ({navigation}: ICreateOrderScreenProps) => {
 
                         <View style={styles.dropdownContainer}>
                             <Dropdown
+                                disable={isCreating}
                                 style={styles.dropdown}
                                 placeholder="Choose a service"
                                 data={data}
@@ -142,6 +184,7 @@ const CreateOrderScreen = ({navigation}: ICreateOrderScreenProps) => {
                         </Text>
 
                         <TextInput
+                            editable={!isCreating}
                             style={styles.descriptionInput}
                             placeholder="Describe the service you need..."
                             placeholderTextColor="#8E8E93"
@@ -158,9 +201,9 @@ const CreateOrderScreen = ({navigation}: ICreateOrderScreenProps) => {
                         style={({ pressed }) => [
                             styles.createButton,
                             pressed && styles.createButtonPressed,
-                            isCreating && styles.createButtonDisabled,
+                            busy && styles.createButtonDisabled,
                         ]}
-                        disabled={isCreating}
+                        disabled={busy}
                         onPress={handleCreateOrder}
                     >
                         <Text style={styles.createButtonText}>
@@ -245,11 +288,20 @@ const styles = StyleSheet.create({
         padding: 24,
         marginBottom: 30,
     },
-    cameraIcon: {
-        fontSize: 38,
-        marginBottom: 12,
+    photoRow: {
+        flexDirection: 'row', width: '100%', justifyContent: 'space-evenly',
+        gap: 8, marginTop: 12,
     },
+    thumbnail: {flex: 1, maxWidth: 100, aspectRatio: 1},
+    preview: {width: '100%', height: '100%', borderRadius: 10},
+    remove: {
+        position: 'absolute', top: 2, right: 2, width: 30, height: 30,
+        alignItems: 'center', justifyContent: 'center',
+        borderRadius: 15, backgroundColor: '#202020CC',
+    },
+    removeText: {color: '#FFFFFF', fontSize: 22},
     photoTitle: {
+        paddingVertical: 12,
         fontSize: 17,
         fontWeight: '600',
         color: '#007AFF',

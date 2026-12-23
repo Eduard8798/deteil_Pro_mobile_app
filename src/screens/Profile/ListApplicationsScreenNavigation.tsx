@@ -37,9 +37,12 @@ const ListApplicationsScreen: FC<IListApplicationsScreenProps> = ({navigation}) 
                         <Text style={styles.text}>Name: {item.user.name}</Text>
                         <Text style={styles.text}>Phone: {item.phone}</Text>
                         </View>
-                        <View>
-                        <Image style={styles.imgOrder} source={{ uri: item.url_photo }}/>
-                        </View>
+                        <View>{item.url_photo && (
+                            <Image
+                                style={styles.imgOrder}
+                                source={{ uri: item.url_photo }}
+                            />
+                        )}</View>
                     </View>
 
                 </View>

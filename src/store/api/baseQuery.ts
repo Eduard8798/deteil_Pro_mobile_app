@@ -1,11 +1,10 @@
 import {
-    fetchBaseQuery,
     type BaseQueryFn,
     type FetchArgs,
+    fetchBaseQuery,
     type FetchBaseQueryError,
 } from "@reduxjs/toolkit/query/react";
 import asyncStorage from "@react-native-async-storage/async-storage";
-import {apiURL} from "../../../apiURL";
 
 interface IRefreshResponse {
     access: string;
@@ -13,12 +12,12 @@ interface IRefreshResponse {
 }
 
 const baseQuery = fetchBaseQuery({
-    baseUrl: process.env.EXPO_PUBLIC_API_URL || apiURL,
+    baseUrl: process.env.EXPO_PUBLIC_API_URL ,
+
 
     prepareHeaders: async (headers) => {
 
         const token = await asyncStorage.getItem("accessToken");
-
 
         if (token) {
             headers.set("Authorization", `Bearer ${token}`);
@@ -57,7 +56,6 @@ export const baseQueryWithReauth: BaseQueryFn<string | FetchArgs, unknown, Fetch
 
 
                     result = await baseQuery(args, api, extraOptions);
-                    console.log("SECOND RESULT", result);
                 } else {
                     asyncStorage.clear();
                 }

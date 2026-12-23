@@ -1,4 +1,5 @@
-
+import { File } from 'expo-file-system';
+import { fetch } from 'expo/fetch';
 
 const CLOUD_NAME = 'druvfoz4x';
 const UPLOAD_PRESET = 'deteiling_pro_mobile';
@@ -6,23 +7,13 @@ const UPLOAD_PRESET = 'deteiling_pro_mobile';
 export const uploadImageToCloudinary = async (
     uri: string,
 ): Promise<string> => {
-
-
-
-    const response = await fetch(uri);
-
-    const blob = await response.blob();
-
+    const file = new File(uri);
     const formData = new FormData();
 
-    formData.append('file', blob, `order-${Date.now()}.jpg`);
+    formData.append('file', file);
+    formData.append('upload_preset', UPLOAD_PRESET);
 
-    formData.append(
-        'upload_preset',
-        UPLOAD_PRESET,
-    );
-
-    const uploadResponse = await fetch(
+    const response = await fetch(
         `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`,
         {
             method: 'POST',
@@ -30,12 +21,11 @@ export const uploadImageToCloudinary = async (
         },
     );
 
-    const data = await uploadResponse.json();
+    const data = await response.json();
 
-    if (!uploadResponse.ok) {
+    if (!response.ok || !data?.secure_url) {
         throw new Error(
-            data?.error?.message ||
-            'Cloudinary upload failed',
+            data?.error?.message || 'Image upload failed'
         );
     }
 

@@ -18,6 +18,7 @@ const OrdersScreen = ({navigation}: IOrdersScreenProps) => {
         isLoading,
         isFetching,
         isError,
+        error
     } = useGetOrderQuery();
     const dispatch = useAppDispatch();
 
@@ -31,7 +32,13 @@ const OrdersScreen = ({navigation}: IOrdersScreenProps) => {
         </View>
     }
     if (isError) {
-        return <View>Error</View>
+        console.log('ORDERS API ERROR:', error);
+
+        return (
+            <View>
+                <Text>Failed to load orders</Text>
+            </View>
+        );
     }
     const logoutProfile = () => {
         dispatch(logout());
@@ -61,6 +68,7 @@ const OrdersScreen = ({navigation}: IOrdersScreenProps) => {
                 {isFetching && <Text>loading orders...</Text>}
 
                 {orders?.map((item, index) => (
+
                     <Pressable key={index} style={mode ? styles.card: styles.cardBlack}
                                onPress={() => navigation.navigate('OrderDetailsId', {id: item.id})}>
                         <Text style={mode ? styles.title : styles.titleBlack}>{item.message}</Text>
@@ -70,8 +78,16 @@ const OrdersScreen = ({navigation}: IOrdersScreenProps) => {
                                 <Text style={mode ? styles.text : styles.textBlack}>Name: {item.user.name}</Text>
                                 <Text style={mode ? styles.text : styles.textBlack}>Phone: {item.phone}</Text>
                             </View>
+
                             <View>
-                                <Image style={styles.imgOrder} source={{uri: item.url_photo}}/>
+                                {Boolean(item.photo_urls?.[0] || item.url_photo) && (
+                                    <Image
+                                        style={styles.imgOrder}
+                                        source={{
+                                            uri: item.photo_urls?.[0] || item.url_photo || undefined,
+                                        }}
+                                    />
+                                )}
                             </View>
                         </View>
 

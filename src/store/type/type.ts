@@ -17,7 +17,8 @@ export type OrderList = {
     id: number;
     phone: string;
     message: string;
-    url_photo: string;
+    url_photo: string | null;
+    photo_urls?: string[] | null;
     user: {
         id: number;
         name: string;
@@ -26,7 +27,7 @@ export type OrderList = {
 }
 export type OrderBody = {
     message: string;
-    url_photo: string;
+    photo_urls: string[];
 }
 
 export type UserPasswordRequest = {
